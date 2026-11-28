@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HELIOS DRIFT — 3D Space Exploration &amp; Survival</title>
+  <link rel="stylesheet" href="./style.css" />
+  <!-- shortcut: load Three.js from jsDelivr CDN to avoid local bundler, host locally if offline build needed -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <header class="hud-top">
+      <div class="hud-panel hud-brand">
+        <span class="brand-tag">HELIOS DRIFT</span>
+        <span class="hud-stat">PLANET SCAN: <strong id="hud-scanned">0 / 5</strong></span>
+        <span class="hud-stat">SKOR: <strong id="hud-score">0</strong></span>
+        <span class="hud-stat">REKOR: <strong id="hud-best">0</strong></span>
+      </div>
+      <div class="hud-panel hud-nav-info">
+        <span class="hud-stat">TARGET TERDEKAT: <strong id="hud-target">-</strong></span>
+        <button id="btn-pause-hud" class="hud-btn" type="button" title="Pause (P / Esc)">[P] PAUSE</button>
+      </div>
+    </header>
+
+    <!-- 3D to 2D Planet Waypoint Markers -->
+    <div id="waypoints"></div>
+
+    <!-- Center Reticle & Orbital Scan Ring -->
+    <div class="hud-center">
+      <div id="crosshair">
+        <div class="reticle-dot"></div>
+        <div class="reticle-ring"></div>
+      </div>
+
+      <div id="scan-widget" class="hidden">
+        <svg class="scan-svg" viewBox="0 0 120 120">
+          <circle class="scan-track" cx="60" cy="60" r="50"></circle>
+          <circle id="scan-progress-circle" class="scan-fill" cx="60" cy="60" r="50"></circle>
+        </svg>
+        <div class="scan-text">
+          <div id="scan-planet-name">MEMINDAI</div>
+          <div id="scan-pct">0%</div>
+        </div>
+      </div>
+
+      <div id="alert-banner" class="hidden"></div>
+      <div id="pointer-hint" class="pointer-hint">Klik layar untuk mengunci arah Mouse (Pointer Lock)</div>
+    </div>
+
+    <!-- Bottom HUD: Resources & Telemetry -->
+    <footer class="hud-bottom">
+      <div class="hud-panel hud-bars">
+        <div class="bar-row">
+          <span class="bar-label">HULL</span>
+          <div class="bar-track"><div id="bar-hull" class="bar-fill hull-fill"></div></div>
+          <span id="val-hull" class="bar-val">100%</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">SHIELD</span>
+          <div class="bar-track"><div id="bar-shield" class="bar-fill shield-fill"></div></div>
+          <span id="val-shield" class="bar-val">100%</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">FUEL</span>
+          <div class="bar-track"><div id="bar-fuel" class="bar-fill fuel-fill"></div></div>
+          <span id="val-fuel" class="bar-val">100%</span>
+        </div>
+      </div>
+
+      <div class="hud-panel hud-controls-strip">
+        <span><b>WASD / Panah</b> Terbang</span>
+        <span><b>Mouse</b> Arah</span>
+        <span><b>Shift</b> Boost</span>
+        <span><b>Klik / Spasi</b> Laser</span>
+        <span><b>E</b> Turbo Scan</span>
+        <span><b>R</b> Rem Darurat</span>
+      </div>
+
+      <div class="hud-panel hud-telemetry">
+        <div class="speed-box">
+          <span id="hud-speed" class="speed-num">0</span>
+          <span class="speed-unit">m/s</span>
+        </div>
+        <div class="status-pills">
+          <span id="ind-boost" class="pill">BOOST</span>
+          <span id="ind-brake" class="pill">STABILIZER</span>
+          <span id="ind-gravity" class="pill">GRAVITASI</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Main Menu Modal -->
+  <section id="menu-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="eyebrow">MISI EKSPLORASI TATA SURYA 3D</div>
+      <h1>HELIOS DRIFT</h1>
+      <p class="subtitle">
+        Terbangkan pesawat penjelajah melintasi 5 planet, lakukan <strong>Orbital Scan 100%</strong> di zona orbit aman tiap planet, dan tambang asteroid dengan Pulse Laser untuk mengisi ulang energi.
+      </p>
+
+      <div class="controls-grid">
+        <div><strong>W / S</strong> atau <strong>↑ / ↓</strong><span>Thrust Maju / Mundur</span></div>
+        <div><strong>A / D</strong> atau <strong>← / →</strong><span>Strafe Kiri / Kanan</span></div>
+        <div><strong>Mouse</strong> (Klik Layar)<span>Arah Pitch &amp; Yaw Halus</span></div>
+        <div><strong>Shift</strong><span>Afterburner Boost</span></div>
+        <div><strong>Klik Kiri / Spasi</strong><span>Pulse Laser (Tambang Orb)</span></div>
+        <div><strong>E</strong> / Orbit Aman<span>Orbital Scan Planet</span></div>
+        <div><strong>R</strong><span>Full Brake / Auto-Stabilize</span></div>
+        <div><strong>P / Esc</strong><span>Menu Pause &amp; Pengaturan</span></div>
+      </div>
+
+      <div class="menu-meta">
+        <span>REKOR TERTINGGI: <strong id="menu-best">0</strong></span>
+        <span id="selfcheck-badge" class="badge-ok">SELF-CHECK: OK</span>
+      </div>
+
+      <button id="btn-start" class="primary-btn" type="button">MULAI MISI EKSPEDISI</button>
+    </div>
+  </section>
+
+  <!-- Pause Modal -->
+  <section id="pause-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-small">
+      <h2>SISTEM DIJEDA</h2>
+      <div class="settings-list">
+        <label class="setting-row" for="opt-sens">
+          <span>Sensitivitas Mouse (<strong id="val-sens">1.0x</strong>)</span>
+          <input id="opt-sens" type="range" min="0.3" max="2.2" step="0.1" value="1.0" />
+        </label>
+        <label class="setting-row" for="opt-bloom">
+          <span>Efek HDR Unreal Bloom</span>
+          <input id="opt-bloom" type="checkbox" checked />
+        </label>
+        <label class="setting-row" for="opt-mute">
+          <span>Bisukan Audio (Mute)</span>
+          <input id="opt-mute" type="checkbox" />
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-resume" class="primary-btn" type="button">LANJUTKAN MISI</button>
+        <button id="btn-restart-pause" class="secondary-btn" type="button">ULANGI DARI AWAL</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Victory / Game Over Modal -->
+  <section id="end-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-small">
+      <div id="end-tag" class="eyebrow">LAPORAN EKSPEDISI</div>
+      <h2 id="end-title">MISI SELESAI</h2>
+      <p id="end-reason" class="subtitle"></p>
+
+      <div class="stats-summary">
+        <div><span>Planet Ter-scan</span><strong id="end-scanned">0 / 5</strong></div>
+        <div><span>Waktu Tempuh</span><strong id="end-time">00:00</strong></div>
+        <div><span>Skor Akhir</span><strong id="end-score">0</strong></div>
+        <div><span>Rekor Tertinggi</span><strong id="end-best">0</strong></div>
+      </div>
+
+      <button id="btn-restart" class="primary-btn" type="button">TERBANG LAGI</button>
+    </div>
+  </section>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
